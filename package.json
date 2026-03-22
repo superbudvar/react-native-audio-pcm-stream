@@ -1,7 +1,7 @@
 {
   "name": "@fugood/react-native-audio-pcm-stream",
-  "version": "1.2.0",
-  "description": "Get audio PCM stream data for React Native - with New Architecture support and improved permission handling",
+  "version": "1.3.0",
+  "description": "Get audio PCM stream data for React Native - with New Architecture support, improved permission handling, and adaptive event batching",
   "license": "MIT",
   "keywords": [
     "live stream",
@@ -10,7 +10,9 @@
     "live",
     "recording",
     "voice",
-    "pcm"
+    "pcm",
+    "batching",
+    "noise monitoring"
   ],
   "main": "index.js",
   "homepage": "https://github.com/mybigday/react-native-audio-pcm-stream",
@@ -24,10 +26,10 @@
   },
   "author": "Qi Xi <me@imxiqi.com> (https://www.imxiqi.com/)",
   "devDependencies": {
-    "babel-eslint": "^8.2.3",
-    "eslint": "^4.19.1",
-    "eslint-plugin-prettier": "^2.6.0",
-    "prettier": "^1.12.0"
+    "babel-eslint": "^8.0.0",
+    "eslint": "^8.0.0",
+    "eslint-plugin-prettier": "^5.0.0",
+    "prettier": "^3.0.0"
   },
   "dependencies": {},
   "peerDependencies": {

@@ -141,6 +141,16 @@ public class RNLiveAudioStreamModule extends ReactContextBaseJavaModule {
                     }
                     Log.w("RNLiveAudioStream", "Audio source " + source + " failed to initialize");
                 }
+            } catch (IllegalArgumentException e) {
+                Log.e("RNLiveAudioStream", "Invalid audio parameters for source " + source + ": " + e.getMessage(), e);
+                if (testRecorder != null) {
+                    testRecorder.release();
+                }
+            } catch (SecurityException e) {
+                Log.e("RNLiveAudioStream", "Permission denied for audio recording: " + e.getMessage(), e);
+                promise.reject("PERMISSION_DENIED", "RECORD_AUDIO permission not granted", e);
+                recorder = null;
+                return;
             } catch (Exception e) {
                 Log.w("RNLiveAudioStream", "Audio source " + source + " threw exception: " + e.getMessage());
             }
