@@ -4,8 +4,8 @@
 
 #define kNumberBuffers 3
 
-typedef struct {
-    __unsafe_unretained id      mSelf;
+ typedef struct {
+    __weak id                 mSelf;
     AudioStreamBasicDescription mDataFormat;
     AudioQueueRef               mQueue;
     AudioQueueBufferRef         mBuffers[kNumberBuffers];

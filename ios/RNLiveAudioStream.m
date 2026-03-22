@@ -4,23 +4,38 @@
 
 RCT_EXPORT_MODULE();
 
-RCT_EXPORT_METHOD(init:(NSDictionary *) options) {
+RCT_EXPORT_METHOD(init:(NSDictionary *) options
+                  resolver:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject) {
     RCTLogInfo(@"[RNLiveAudioStream] init");
-    _recordState.mDataFormat.mSampleRate        = options[@"sampleRate"] == nil ? 44100 : [options[@"sampleRate"] doubleValue];
-    _recordState.mDataFormat.mBitsPerChannel    = options[@"bitsPerSample"] == nil ? 16 : [options[@"bitsPerSample"] unsignedIntValue];
-    _recordState.mDataFormat.mChannelsPerFrame  = options[@"channels"] == nil ? 1 : [options[@"channels"] unsignedIntValue];
-    _recordState.mDataFormat.mBytesPerPacket    = (_recordState.mDataFormat.mBitsPerChannel / 8) * _recordState.mDataFormat.mChannelsPerFrame;
-    _recordState.mDataFormat.mBytesPerFrame     = _recordState.mDataFormat.mBytesPerPacket;
-    _recordState.mDataFormat.mFramesPerPacket   = 1;
-    _recordState.mDataFormat.mReserved          = 0;
-    _recordState.mDataFormat.mFormatID          = kAudioFormatLinearPCM;
-    _recordState.mDataFormat.mFormatFlags       = _recordState.mDataFormat.mBitsPerChannel == 8 ? kLinearPCMFormatFlagIsPacked : (kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked);
-    _recordState.bufferByteSize                 = options[@"bufferSize"] == nil ? 2048 : [options[@"bufferSize"] unsignedIntValue];
-    _recordState.mSelf = self;
+    @try {
+        _recordState.mDataFormat.mSampleRate        = options[@"sampleRate"] == nil ? 44100 : [options[@"sampleRate"] doubleValue];
+        _recordState.mDataFormat.mBitsPerChannel    = options[@"bitsPerSample"] == nil ? 16 : [options[@"bitsPerSample"] unsignedIntValue];
+        _recordState.mDataFormat.mChannelsPerFrame  = options[@"channels"] == nil ? 1 : [options[@"channels"] unsignedIntValue];
+        _recordState.mDataFormat.mBytesPerPacket    = (_recordState.mDataFormat.mBitsPerChannel / 8) * _recordState.mDataFormat.mChannelsPerFrame;
+        _recordState.mDataFormat.mBytesPerFrame     = _recordState.mDataFormat.mBytesPerPacket;
+        _recordState.mDataFormat.mFramesPerPacket   = 1;
+        _recordState.mDataFormat.mReserved          = 0;
+        _recordState.mDataFormat.mFormatID          = kAudioFormatLinearPCM;
+        _recordState.mDataFormat.mFormatFlags       = _recordState.mDataFormat.mBitsPerChannel == 8 ? kLinearPCMFormatFlagIsPacked : (kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked);
+        _recordState.bufferByteSize                 = options[@"bufferSize"] == nil ? 2048 : [options[@"bufferSize"] unsignedIntValue];
+        _recordState.mSelf = self;
+        resolve(nil);
+    } @catch (NSException *exception) {
+        RCTLogError(@"[RNLiveAudioStream] Init failed: %@", exception.reason);
+        reject(@"INIT_FAILED", exception.reason, nil);
+    }
 }
 
-RCT_EXPORT_METHOD(start) {
+RCT_EXPORT_METHOD(start:(RCTPromiseResolveBlock)resolve
+                  rejecter:(RCTPromiseRejectBlock)reject) {
     RCTLogInfo(@"[RNLiveAudioStream] start");
+    
+    if (_recordState.mIsRunning) {
+        reject(@"ALREADY_RECORDING", @"Already recording", nil);
+        return;
+    }
+
     AVAudioSession *audioSession = [AVAudioSession sharedInstance];
     NSError *error = nil;
     BOOL success;
@@ -29,17 +44,18 @@ RCT_EXPORT_METHOD(start) {
     // Instead of setting your category and mode properties independently, set them at the same time
     if (@available(iOS 10.0, *)) {
         success = [audioSession setCategory: AVAudioSessionCategoryPlayAndRecord
-                                       mode: AVAudioSessionModeDefault
-                                    options: AVAudioSessionCategoryOptionDefaultToSpeaker |
-                                             AVAudioSessionCategoryOptionAllowBluetooth |
-                                             AVAudioSessionCategoryOptionAllowAirPlay
-                                      error: &error];
+                                        mode: AVAudioSessionModeDefault
+                                     options: AVAudioSessionCategoryOptionDefaultToSpeaker |
+                                              AVAudioSessionCategoryOptionAllowBluetooth |
+                                              AVAudioSessionCategoryOptionAllowAirPlay
+                                       error: &error];
     } else {
         success = [audioSession setCategory: AVAudioSessionCategoryPlayAndRecord withOptions: AVAudioSessionCategoryOptionDefaultToSpeaker error: &error];
         success = [audioSession setMode: AVAudioSessionModeDefault error: &error] && success;
     }
     if (!success || error != nil) {
-        RCTLog(@"[RNLiveAudioStream] Problem setting up AVAudioSession category and mode. Error: %@", error);
+        RCTLogError(@"[RNLiveAudioStream] Problem setting up AVAudioSession category and mode. Error: %@", error);
+        reject(@"AUDIO_SESSION_FAILED", error.localizedDescription, error);
         return;
     }
 
@@ -47,27 +63,61 @@ RCT_EXPORT_METHOD(start) {
 
     OSStatus status = AudioQueueNewInput(&_recordState.mDataFormat, HandleInputBuffer, &_recordState, NULL, NULL, 0, &_recordState.mQueue);
     if (status != 0) {
-        RCTLog(@"[RNLiveAudioStream] Record Failed. Cannot initialize AudioQueueNewInput. status: %i", (int) status);
+        RCTLogError(@"[RNLiveAudioStream] Record Failed. Cannot initialize AudioQueueNewInput. status: %i", (int) status);
+        _recordState.mIsRunning = false;
+        reject(@"AUDIO_QUEUE_FAILED", [NSString stringWithFormat:@"Failed to initialize AudioQueue: %d", (int)status], nil);
         return;
     }
 
     for (int i = 0; i < kNumberBuffers; i++) {
-        AudioQueueAllocateBuffer(_recordState.mQueue, _recordState.bufferByteSize, &_recordState.mBuffers[i]);
+        OSStatus bufferStatus = AudioQueueAllocateBuffer(_recordState.mQueue, _recordState.bufferByteSize, &_recordState.mBuffers[i]);
+        if (bufferStatus != 0) {
+            RCTLogError(@"[RNLiveAudioStream] Failed to allocate buffer %d: %d", i, (int)bufferStatus);
+            AudioQueueDispose(_recordState.mQueue, true);
+            _recordState.mQueue = NULL;
+            _recordState.mIsRunning = false;
+            reject(@"BUFFER_ALLOC_FAILED", [NSString stringWithFormat:@"Failed to allocate buffer: %d", (int)bufferStatus], nil);
+            return;
+        }
         AudioQueueEnqueueBuffer(_recordState.mQueue, _recordState.mBuffers[i], 0, NULL);
     }
-    AudioQueueStart(_recordState.mQueue, NULL);
+
+    OSStatus startStatus = AudioQueueStart(_recordState.mQueue, NULL);
+    if (startStatus != 0) {
+        RCTLogError(@"[RNLiveAudioStream] Failed to start AudioQueue: %d", (int)startStatus);
+        AudioQueueDispose(_recordState.mQueue, true);
+        _recordState.mQueue = NULL;
+        _recordState.mIsRunning = false;
+        reject(@"AUDIO_QUEUE_START_FAILED", [NSString stringWithFormat:@"Failed to start AudioQueue: %d", (int)startStatus], nil);
+        return;
+    }
+
+    resolve(nil);
 }
 
-RCT_EXPORT_METHOD(stop) {
+RCT_EXPORT_METHOD(stop:(RCTPromiseResolveBlock)resolve
+                 rejecter:(RCTPromiseRejectBlock)reject) {
     RCTLogInfo(@"[RNLiveAudioStream] stop");
-    if (_recordState.mIsRunning) {
+    
+    if (!_recordState.mIsRunning) {
+        reject(@"NOT_RECORDING", @"Not currently recording", nil);
+        return;
+    }
+
+    if (_recordState.mQueue != NULL) {
         _recordState.mIsRunning = false;
         AudioQueueStop(_recordState.mQueue, true);
         for (int i = 0; i < kNumberBuffers; i++) {
-            AudioQueueFreeBuffer(_recordState.mQueue, _recordState.mBuffers[i]);
+            if (_recordState.mBuffers[i] != NULL) {
+                AudioQueueFreeBuffer(_recordState.mQueue, _recordState.mBuffers[i]);
+                _recordState.mBuffers[i] = NULL;
+            }
         }
         AudioQueueDispose(_recordState.mQueue, true);
+        _recordState.mQueue = NULL;
     }
+
+    resolve(nil);
 }
 
 void HandleInputBuffer(void *inUserData,
@@ -95,9 +145,18 @@ void HandleInputBuffer(void *inUserData,
     return @[@"data"];
 }
 
-- (void)dealloc {
+ - (void)dealloc {
     RCTLogInfo(@"[RNLiveAudioStream] dealloc");
-    AudioQueueDispose(_recordState.mQueue, true);
+    if (_recordState.mQueue != NULL) {
+        AudioQueueStop(_recordState.mQueue, true);
+        for (int i = 0; i < kNumberBuffers; i++) {
+            if (_recordState.mBuffers[i] != NULL) {
+                AudioQueueFreeBuffer(_recordState.mQueue, _recordState.mBuffers[i]);
+            }
+        }
+        AudioQueueDispose(_recordState.mQueue, true);
+        _recordState.mQueue = NULL;
+    }
 }
 
 @end

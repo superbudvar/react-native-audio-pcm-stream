@@ -1,4 +1,4 @@
-const { NativeModules, NativeEventEmitter } = require('react-native');
+const { NativeModules, NativeEventEmitter } = require("react-native");
 const { RNLiveAudioStream } = NativeModules;
 
 let EventEmitter = null;
@@ -12,14 +12,13 @@ AudioRecord.init = (options) => RNLiveAudioStream.init(options);
 AudioRecord.start = () => RNLiveAudioStream.start();
 AudioRecord.stop = () => RNLiveAudioStream.stop();
 AudioRecord.checkPermission = () => RNLiveAudioStream.checkPermission();
-AudioRecord.hasPermission = () => RNLiveAudioStream.hasPermission();
+AudioRecord.hasPermission = () => RNLiveAudioStream.checkPermission();
 
 AudioRecord.on = (event, callback) => {
   if (!EventEmitter) {
-    throw new Error('RNLiveAudioStream native module not available');
+    throw new Error("RNLiveAudioStream native module not available");
   }
-  const nativeEvent = event === 'data' ? 'data' : event;
-  EventEmitter.removeAllListeners(nativeEvent);
+  const nativeEvent = event === "data" ? "data" : event;
   return EventEmitter.addListener(nativeEvent, callback);
 };
 

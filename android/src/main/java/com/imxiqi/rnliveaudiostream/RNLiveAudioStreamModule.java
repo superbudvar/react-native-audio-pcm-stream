@@ -33,6 +33,8 @@ public class RNLiveAudioStreamModule extends ReactContextBaseJavaModule {
     private AudioRecord recorder = null;
     private int bufferSize;
     private boolean isRecording;
+    private Thread recordingThread = null;
+    private final Object lock = new Object();
 
     private static final int PERMISSION_REQUEST_CODE = 1001;
 
@@ -48,12 +50,6 @@ public class RNLiveAudioStreamModule extends ReactContextBaseJavaModule {
 
     @ReactMethod
     public void checkPermission(Promise promise) {
-        int result = ContextCompat.checkSelfPermission(reactContext, Manifest.permission.RECORD_AUDIO);
-        promise.resolve(result == PackageManager.PERMISSION_GRANTED);
-    }
-
-    @ReactMethod
-    public void hasPermission(Promise promise) {
         int result = ContextCompat.checkSelfPermission(reactContext, Manifest.permission.RECORD_AUDIO);
         promise.resolve(result == PackageManager.PERMISSION_GRANTED);
     }
@@ -146,46 +142,94 @@ public class RNLiveAudioStreamModule extends ReactContextBaseJavaModule {
     }
 
     @ReactMethod
-    public void start() {
-        if (recorder == null || isRecording) return;
-        isRecording = true;
-        recorder.startRecording();
+    public void start(Promise promise) {
+        synchronized (lock) {
+            if (recorder == null) {
+                promise.reject("NOT_INITIALIZED", "AudioRecord not initialized. Call init() first.");
+                return;
+            }
+            if (isRecording) {
+                promise.reject("ALREADY_RECORDING", "Already recording");
+                return;
+            }
 
-        Thread recordingThread = new Thread(new Runnable() {
-            public void run() {
-                try {
-                    int bytesRead;
-                    int count = 0;
-                    String base64Data;
-                    byte[] buffer = new byte[bufferSize];
+            isRecording = true;
 
-                    while (isRecording) {
-                        bytesRead = recorder.read(buffer, 0, buffer.length);
+            try {
+                recorder.startRecording();
+            } catch (Exception e) {
+                Log.e("RNLiveAudioStream", "Failed to start recording: " + e.getMessage());
+                isRecording = false;
+                promise.reject("START_FAILED", "Failed to start recording: " + e.getMessage(), e);
+                return;
+            }
 
-                        // skip first 2 buffers to eliminate "click sound"
-                        if (bytesRead > 0 && ++count > 2) {
-                            base64Data = Base64.encodeToString(buffer, Base64.NO_WRAP);
-                            eventEmitter.emit("data", base64Data);
+            recordingThread = new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        int bytesRead;
+                        int count = 0;
+                        String base64Data;
+                        byte[] buffer = new byte[bufferSize];
+
+                        while (isRecording) {
+                            bytesRead = recorder.read(buffer, 0, buffer.length);
+
+                            // skip first 2 buffers to eliminate "click sound"
+                            if (bytesRead > 0 && ++count > 2) {
+                                base64Data = Base64.encodeToString(buffer, Base64.NO_WRAP);
+                                eventEmitter.emit("data", base64Data);
+                            }
+                        }
+                        recorder.stop();
+                    } catch (Exception e) {
+                        Log.e("RNLiveAudioStream", "Recording error: " + e.getMessage());
+                        e.printStackTrace();
+                    } finally {
+                        if (recorder != null) {
+                            recorder.release();
+                            recorder = null;
                         }
                     }
-                    recorder.stop();
-                } catch (Exception e) {
-                    Log.e("RNLiveAudioStream", "Recording error: " + e.getMessage());
-                    e.printStackTrace();
-                } finally {
-                    if (recorder != null) {
-                        recorder.release();
-                        recorder = null;
-                    }
                 }
-            }
-        });
+            });
 
-        recordingThread.start();
+            recordingThread.start();
+            promise.resolve(null);
+        }
     }
 
     @ReactMethod
-    public void stop() {
-        isRecording = false;
+    public void stop(Promise promise) {
+        synchronized (lock) {
+            if (!isRecording) {
+                promise.reject("NOT_RECORDING", "Not currently recording");
+                return;
+            }
+
+            isRecording = false;
+
+            if (recordingThread != null) {
+                try {
+                    recordingThread.join(1000);
+                } catch (InterruptedException e) {
+                    Log.e("RNLiveAudioStream", "Thread interrupted during stop: " + e.getMessage());
+                    Thread.currentThread().interrupt();
+                }
+                recordingThread = null;
+            }
+
+            promise.resolve(null);
+        }
+    }
+
+    @Override
+    public void onCatalystInstanceDestroy() {
+        stop();
+        if (recorder != null) {
+            recorder.release();
+            recorder = null;
+        }
+        super.onCatalystInstanceDestroy();
     }
 }
