@@ -12,6 +12,12 @@
     UInt32                      bufferByteSize;
     SInt64                      mCurrentPacket;
     bool                        mIsRunning;
+    int                          mEventBatchInterval;
+    int                          mCurrentBatchInterval;
+    int                          mMinBatchInterval;
+    int                          mMaxBatchInterval;
+    CFTimeInterval               mLastEmitTime;
+    CFMutableStringRef          mBatchBuffer;
 } AQRecordState;
 
 @interface RNLiveAudioStream: RCTEventEmitter <RCTBridgeModule>

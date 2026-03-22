@@ -29,6 +29,13 @@ declare module "react-native-live-audio-stream" {
      */
     audioSource?: number;
     bufferSize?: number;
+    /**
+     * Event batching interval in milliseconds
+     * - `0` = disable batching (emit immediately)
+     * - `10-100` = adaptive batching interval (default: 50ms)
+     * Adaptive batching adjusts based on JS thread performance
+     */
+    eventBatchInterval?: number;
   }
 
   const AudioRecord: IAudioRecord;

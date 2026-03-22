@@ -36,6 +36,13 @@ public class RNLiveAudioStreamModule extends ReactContextBaseJavaModule {
     private Thread recordingThread = null;
     private final Object lock = new Object();
 
+    private int eventBatchInterval = 50;
+    private int currentBatchInterval = 20;
+    private final int minBatchInterval = 10;
+    private final int maxBatchInterval = 100;
+    private long lastEmitTime = 0;
+    private StringBuilder batchBuffer = null;
+
     private static final int PERMISSION_REQUEST_CODE = 1001;
 
     public RNLiveAudioStreamModule(ReactApplicationContext reactContext) {
@@ -79,6 +86,17 @@ public class RNLiveAudioStreamModule extends ReactContextBaseJavaModule {
         if (options.hasKey("audioSource")) {
             audioSource = options.getInt("audioSource");
         }
+
+        eventBatchInterval = 50;
+        if (options.hasKey("eventBatchInterval")) {
+            eventBatchInterval = options.getInt("eventBatchInterval");
+            if (eventBatchInterval == 0) {
+                eventBatchInterval = 0;
+            }
+        }
+
+        currentBatchInterval = eventBatchInterval == 0 ? 0 : minBatchInterval;
+        batchBuffer = null;
 
         isRecording = false;
         eventEmitter = reactContext.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter.class);
@@ -171,14 +189,57 @@ public class RNLiveAudioStreamModule extends ReactContextBaseJavaModule {
                         int count = 0;
                         String base64Data;
                         byte[] buffer = new byte[bufferSize];
+                        long emitStartTime;
 
                         while (isRecording) {
                             bytesRead = recorder.read(buffer, 0, buffer.length);
 
                             // skip first 2 buffers to eliminate "click sound"
                             if (bytesRead > 0 && ++count > 2) {
-                                base64Data = Base64.encodeToString(buffer, Base64.NO_WRAP);
-                                eventEmitter.emit("data", base64Data);
+                                if (eventBatchInterval == 0) {
+                                    // No batching - emit immediately
+                                    base64Data = Base64.encodeToString(buffer, 0, bytesRead, Base64.NO_WRAP);
+                                    eventEmitter.emit("data", base64Data);
+                                } else {
+                                    // Collect in batch buffer
+                                    if (batchBuffer == null) {
+                                        batchBuffer = new StringBuilder();
+                                    }
+                                    batchBuffer.append(Base64.encodeToString(buffer, 0, bytesRead, Base64.NO_WRAP));
+
+                                    // Check if batch interval reached
+                                    long currentTime = System.currentTimeMillis();
+                                    if (lastEmitTime == 0) {
+                                        lastEmitTime = currentTime;
+                                    }
+
+                                    long elapsedSinceLastEmit = currentTime - lastEmitTime;
+
+                                    if (elapsedSinceLastEmit >= currentBatchInterval) {
+                                        long emitStartTime = currentTime;
+                                        String batch = batchBuffer.toString();
+                                        if (!batch.isEmpty()) {
+                                            eventEmitter.emit("data", batch);
+                                        }
+                                        batchBuffer.setLength(0);
+                                        lastEmitTime = currentTime;
+
+                                        // Adaptive: Measure emit duration and adjust
+                                        long emitDuration = System.currentTimeMillis() - emitStartTime;
+
+                                        // If emit was very fast, increase batch size (decrease frequency)
+                                        // If emit was slow, decrease batch size (increase frequency)
+                                        if (emitDuration < currentBatchInterval / 3) {
+                                            // Very fast JS thread - increase interval
+                                            currentBatchInterval = Math.min(currentBatchInterval * 2, maxBatchInterval);
+                                        } else if (emitDuration > currentBatchInterval * 2) {
+                                            // Slow JS thread - decrease interval
+                                            currentBatchInterval = Math.max(currentBatchInterval / 2, minBatchInterval);
+                                        }
+
+                                        Log.d("RNLiveAudioStream", "Adaptive batching: emitDuration=" + emitDuration + "ms, newInterval=" + currentBatchInterval + "ms");
+                                    }
+                                }
                             }
                         }
                         recorder.stop();
@@ -208,6 +269,13 @@ public class RNLiveAudioStreamModule extends ReactContextBaseJavaModule {
             }
 
             isRecording = false;
+
+            // Flush any remaining batch data
+            if (batchBuffer != null && batchBuffer.length() > 0) {
+                String batch = batchBuffer.toString();
+                eventEmitter.emit("data", batch);
+                batchBuffer.setLength(0);
+            }
 
             if (recordingThread != null) {
                 try {

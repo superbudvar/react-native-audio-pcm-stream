@@ -20,6 +20,26 @@ RCT_EXPORT_METHOD(init:(NSDictionary *) options
         _recordState.mDataFormat.mFormatFlags       = _recordState.mDataFormat.mBitsPerChannel == 8 ? kLinearPCMFormatFlagIsPacked : (kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked);
         _recordState.bufferByteSize                 = options[@"bufferSize"] == nil ? 2048 : [options[@"bufferSize"] unsignedIntValue];
         _recordState.mSelf = self;
+
+        // Batching configuration
+        NSNumber *eventBatchInterval = options[@"eventBatchInterval"];
+        if (eventBatchInterval != nil) {
+            _recordState.mEventBatchInterval = [eventBatchInterval intValue];
+        } else {
+            _recordState.mEventBatchInterval = 50;
+        }
+
+        if (_recordState.mEventBatchInterval == 0) {
+            _recordState.mCurrentBatchInterval = 0;
+        } else {
+            _recordState.mMinBatchInterval = 10;
+            _recordState.mMaxBatchInterval = 100;
+            _recordState.mCurrentBatchInterval = _recordState.mMinBatchInterval;
+        }
+
+        _recordState.mLastEmitTime = 0;
+        _recordState.mBatchBuffer = NULL;
+
         resolve(nil);
     } @catch (NSException *exception) {
         RCTLogError(@"[RNLiveAudioStream] Init failed: %@", exception.reason);
@@ -98,10 +118,18 @@ RCT_EXPORT_METHOD(start:(RCTPromiseResolveBlock)resolve
 RCT_EXPORT_METHOD(stop:(RCTPromiseResolveBlock)resolve
                  rejecter:(RCTPromiseRejectBlock)reject) {
     RCTLogInfo(@"[RNLiveAudioStream] stop");
-    
+
     if (!_recordState.mIsRunning) {
         reject(@"NOT_RECORDING", @"Not currently recording", nil);
         return;
+    }
+
+    // Flush any remaining batch data
+    if (_recordState.mBatchBuffer != NULL && CFStringGetLength(_recordState.mBatchBuffer) > 0) {
+        NSString *batch = (__bridge NSString *)_recordState.mBatchBuffer;
+        [self sendEventWithName:@"data" body:batch];
+        CFStringDelete(_recordState.mBatchBuffer);
+        _recordState.mBatchBuffer = NULL;
     }
 
     if (_recordState.mQueue != NULL) {
@@ -121,11 +149,11 @@ RCT_EXPORT_METHOD(stop:(RCTPromiseResolveBlock)resolve
 }
 
 void HandleInputBuffer(void *inUserData,
-                       AudioQueueRef inAQ,
-                       AudioQueueBufferRef inBuffer,
-                       const AudioTimeStamp *inStartTime,
-                       UInt32 inNumPackets,
-                       const AudioStreamPacketDescription *inPacketDesc) {
+                        AudioQueueRef inAQ,
+                        AudioQueueBufferRef inBuffer,
+                        const AudioTimeStamp *inStartTime,
+                        UInt32 inNumPackets,
+                        const AudioStreamPacketDescription *inPacketDesc) {
     AQRecordState* pRecordState = (AQRecordState *)inUserData;
 
     if (!pRecordState->mIsRunning) {
@@ -134,9 +162,59 @@ void HandleInputBuffer(void *inUserData,
 
     short *samples = (short *) inBuffer->mAudioData;
     long nsamples = inBuffer->mAudioDataByteSize;
-    NSData *data = [NSData dataWithBytes:samples length:nsamples];
-    NSString *str = [data base64EncodedStringWithOptions:0];
-    [pRecordState->mSelf sendEventWithName:@"data" body:str];
+
+    if (pRecordState->mEventBatchInterval == 0) {
+        // No batching - emit immediately on background thread
+        dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+            NSData *data = [NSData dataWithBytes:samples length:nsamples];
+            NSString *str = [data base64EncodedStringWithOptions:0];
+
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [pRecordState->mSelf sendEventWithName:@"data" body:str];
+            });
+        });
+    } else {
+        // Batching with adaptive algorithm
+        NSData *data = [NSData dataWithBytes:samples length:nsamples];
+        NSString *str = [data base64EncodedStringWithOptions:0];
+
+        if (pRecordState->mBatchBuffer == NULL) {
+            pRecordState->mBatchBuffer = CFStringCreateMutableCopy(kCFAllocatorDefault, 0);
+        }
+        CFStringAppendCString(pRecordState->mBatchBuffer, [str UTF8String]);
+
+        CFTimeInterval currentTime = CFAbsoluteTimeGetCurrent();
+        if (pRecordState->mLastEmitTime == 0) {
+            pRecordState->mLastEmitTime = currentTime;
+        }
+
+        CFTimeInterval elapsedSinceLastEmit = currentTime - pRecordState->mLastEmitTime;
+
+        if (elapsedSinceLastEmit >= (CFTimeInterval)pRecordState->mCurrentBatchInterval / 1000.0) {
+            CFTimeInterval emitStartTime = currentTime;
+            NSString *batch = (__bridge NSString *)pRecordState->mBatchBuffer;
+            if (batch.length > 0) {
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [pRecordState->mSelf sendEventWithName:@"data" body:batch];
+                });
+            }
+            CFStringDelete(pRecordState->mBatchBuffer);
+            pRecordState->mBatchBuffer = CFStringCreateMutableCopy(kCFAllocatorDefault, 0);
+            pRecordState->mLastEmitTime = currentTime;
+
+            // Adaptive: Measure emit duration and adjust
+            CFTimeInterval emitDuration = currentTime - emitStartTime;
+            CFTimeInterval currentIntervalSec = (CFTimeInterval)pRecordState->mCurrentBatchInterval / 1000.0;
+
+            if (emitDuration < currentIntervalSec / 3.0) {
+                // Very fast - increase batch size (decrease frequency)
+                pRecordState->mCurrentBatchInterval = MIN(pRecordState->mCurrentBatchInterval * 2, pRecordState->mMaxBatchInterval);
+            } else if (emitDuration > currentIntervalSec * 2.0) {
+                // Slow - decrease batch size (increase frequency)
+                pRecordState->mCurrentBatchInterval = MAX(pRecordState->mCurrentBatchInterval / 2, pRecordState->mMinBatchInterval);
+            }
+        }
+    }
 
     AudioQueueEnqueueBuffer(pRecordState->mQueue, inBuffer, 0, NULL);
 }
@@ -147,6 +225,10 @@ void HandleInputBuffer(void *inUserData,
 
  - (void)dealloc {
     RCTLogInfo(@"[RNLiveAudioStream] dealloc");
+    if (_recordState.mBatchBuffer != NULL) {
+        CFStringDelete(_recordState.mBatchBuffer);
+        _recordState.mBatchBuffer = NULL;
+    }
     if (_recordState.mQueue != NULL) {
         AudioQueueStop(_recordState.mQueue, true);
         for (int i = 0; i < kNumberBuffers; i++) {
