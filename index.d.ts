@@ -1,26 +1,31 @@
 declare module "react-native-live-audio-stream" {
   export interface IAudioRecord {
-    init: (options: Options) => void
+    init: (options: Options) => Promise<void>
     start: () => void
-    stop: () => Promise<string>
-    on: (event: "data", callback: (data: string) => void) => void
+    stop: () => void
+    checkPermission: () => Promise<boolean>
+    hasPermission: () => Promise<boolean>
+    on: (event: "data", callback: (data: string) => void) => { remove: () => void }
   }
 
   export interface Options {
-    sampleRate: number
+    sampleRate?: number
     /**
      * - `1 | 2`
      */
-    channels: number
+    channels?: number
     /**
      * - `8 | 16`
      */
-    bitsPerSample: number
+    bitsPerSample?: number
     /**
-     * - `6`
+     * Audio source (Android MediaRecorder.AudioSource)
+     * - `6` = VOICE_RECOGNITION (default)
+     * - `1` = MIC
+     * - `0` = DEFAULT
+     * - `5` = CAMCORDER
      */
     audioSource?: number
-    wavFile: string
     bufferSize?: number
   }
 

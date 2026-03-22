@@ -1,7 +1,7 @@
 {
   "name": "@fugood/react-native-audio-pcm-stream",
-  "version": "1.1.4",
-  "description": "Get audio PCM stream data for React Native",
+  "version": "1.2.0",
+  "description": "Get audio PCM stream data for React Native - with New Architecture support and improved permission handling",
   "license": "MIT",
   "keywords": [
     "live stream",
@@ -30,5 +30,7 @@
     "prettier": "^1.12.0"
   },
   "dependencies": {},
-  "peerDependencies": {}
+  "peerDependencies": {
+    "react-native": ">=0.60.0"
+  }
 }

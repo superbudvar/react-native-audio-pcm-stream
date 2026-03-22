@@ -1,10 +1,15 @@
 package com.imxiqi.rnliveaudiostream;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.MediaRecorder.AudioSource;
 import android.util.Base64;
 import android.util.Log;
+
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 
 import com.facebook.react.bridge.Promise;
 import com.facebook.react.bridge.ReactApplicationContext;
@@ -29,6 +34,8 @@ public class RNLiveAudioStreamModule extends ReactContextBaseJavaModule {
     private int bufferSize;
     private boolean isRecording;
 
+    private static final int PERMISSION_REQUEST_CODE = 1001;
+
     public RNLiveAudioStreamModule(ReactApplicationContext reactContext) {
         super(reactContext);
         this.reactContext = reactContext;
@@ -37,6 +44,18 @@ public class RNLiveAudioStreamModule extends ReactContextBaseJavaModule {
     @Override
     public String getName() {
         return "RNLiveAudioStream";
+    }
+
+    @ReactMethod
+    public void checkPermission(Promise promise) {
+        int result = ContextCompat.checkSelfPermission(reactContext, Manifest.permission.RECORD_AUDIO);
+        promise.resolve(result == PackageManager.PERMISSION_GRANTED);
+    }
+
+    @ReactMethod
+    public void hasPermission(Promise promise) {
+        int result = ContextCompat.checkSelfPermission(reactContext, Manifest.permission.RECORD_AUDIO);
+        promise.resolve(result == PackageManager.PERMISSION_GRANTED);
     }
 
     @ReactMethod
@@ -75,15 +94,55 @@ public class RNLiveAudioStreamModule extends ReactContextBaseJavaModule {
         }
 
         int recordingBufferSize = bufferSize * 3;
-        recorder = new AudioRecord(audioSource, sampleRateInHz, channelConfig, audioFormat, recordingBufferSize);
 
-        int state = recorder.getState();
-        if (state != AudioRecord.STATE_INITIALIZED) {
-            promise.reject("AudioRecord initialization failed, code " + state);
-            recorder = null;
-        } else {
-            promise.resolve(null);
+        // Try multiple audio sources in order of preference
+        int[] fallbackSources = {
+            audioSource,                          // User-specified or VOICE_RECOGNITION
+            AudioSource.MIC,                     // 1 - basic microphone
+            AudioSource.DEFAULT,                  // 0 - system default
+            AudioSource.CAMCORDER                // 5 - camcorder (often works)
+        };
+
+        // Remove duplicates
+        java.util.Arrays.sort(fallbackSources);
+        fallbackSources = java.util.Arrays.copyOfRange(fallbackSources, 1, fallbackSources.length);
+
+        recorder = null;
+
+        for (int source : fallbackSources) {
+            try {
+                Log.d("RNLiveAudioStream", "Trying audio source: " + source + " (VOICE_RECOGNITION=" + AudioSource.VOICE_RECOGNITION + ", MIC=" + AudioSource.MIC + ")");
+
+                AudioRecord testRecorder = new AudioRecord(source, sampleRateInHz, channelConfig, audioFormat, recordingBufferSize);
+
+                if (testRecorder != null && testRecorder.getState() == AudioRecord.STATE_INITIALIZED) {
+                    recorder = testRecorder;
+                    audioSource = source;
+                    Log.i("RNLiveAudioStream", "Successfully initialized with audio source: " + source);
+                    promise.resolve(null);
+                    return;
+                } else {
+                    if (testRecorder != null) {
+                        testRecorder.release();
+                    }
+                    Log.w("RNLiveAudioStream", "Audio source " + source + " failed to initialize");
+                }
+            } catch (Exception e) {
+                Log.w("RNLiveAudioStream", "Audio source " + source + " threw exception: " + e.getMessage());
+            }
         }
+
+        // All sources failed
+        String errorMsg = "AudioRecord initialization failed. Check RECORD_AUDIO permission and device capabilities. ";
+        errorMsg += "Tried sources: ";
+        for (int s : fallbackSources) {
+            errorMsg += s + ", ";
+        }
+        errorMsg += "sampleRate=" + sampleRateInHz + ", channels=" + channelConfig + ", format=" + audioFormat;
+
+        Log.e("RNLiveAudioStream", errorMsg);
+        promise.reject("AudioRecord initialization failed", errorMsg);
+        recorder = null;
     }
 
     @ReactMethod
@@ -111,10 +170,13 @@ public class RNLiveAudioStreamModule extends ReactContextBaseJavaModule {
                     }
                     recorder.stop();
                 } catch (Exception e) {
+                    Log.e("RNLiveAudioStream", "Recording error: " + e.getMessage());
                     e.printStackTrace();
                 } finally {
-                    recorder.release();
-                    recorder = null;
+                    if (recorder != null) {
+                        recorder.release();
+                        recorder = null;
+                    }
                 }
             }
         });
