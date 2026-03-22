@@ -23,17 +23,21 @@ class RNLiveAudioStream: NativeLiveAudioStreamSpecBase, NativeLiveAudioStreamSpe
 
   var recordState = AQRecordState()
 
+  @objc
+  @objc(getName)
   func getName() -> String {
     return "RNLiveAudioStream"
   }
 
+  @objc(checkPermission:reject:)
   func checkPermission(_ resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
     let status = AVCaptureDevice.authorizationStatus(for: .audio)
     let authorized = status == .authorized
     resolve(authorized)
   }
 
-  func init_(_ options: [String: Any]!, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
+  @objc(init:resolve:reject:)
+  func init(_ options: NSDictionary, resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
     do {
       recordState.mDataFormat.mSampleRate = options["sampleRate"] as? Double ?? 44100
       recordState.mDataFormat.mBitsPerChannel = UInt32(options["bitsPerSample"] as? Int ?? 16)
@@ -72,6 +76,7 @@ class RNLiveAudioStream: NativeLiveAudioStreamSpecBase, NativeLiveAudioStreamSpe
     }
   }
 
+  @objc(start:reject:)
   func start(_ resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
     RCTLogInfo("[RNLiveAudioStream] start")
 
@@ -150,6 +155,7 @@ class RNLiveAudioStream: NativeLiveAudioStreamSpecBase, NativeLiveAudioStreamSpe
     resolve(nil)
   }
 
+  @objc(stop:reject:)
   func stop(_ resolve: @escaping RCTPromiseResolveBlock, reject: @escaping RCTPromiseRejectBlock) {
     RCTLogInfo("[RNLiveAudioStream] stop")
 
@@ -181,10 +187,12 @@ class RNLiveAudioStream: NativeLiveAudioStreamSpecBase, NativeLiveAudioStreamSpe
     resolve(nil)
   }
 
+  @objc(addListener:)
   func addListener(_ eventType: String!) {
     // Required by EventEmitter protocol
   }
 
+  @objc(removeListeners:)
   func removeListeners(_ count: Double) {
     // Required by EventEmitter protocol
   }
