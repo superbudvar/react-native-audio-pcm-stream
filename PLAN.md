@@ -72,7 +72,7 @@ This is a general-purpose React Native native module for streaming live audio PC
 - Change to `'ios/*.{h,m}'`
 - Test on both platforms
 
-#### 1.6 Fix Duplicate Permission Methods
+#### 1.6 Remove Duplicate Permission Methods
 
 **File**: `android/src/main/java/com/imxiqi/rnliveaudiostream/RNLiveAudioStreamModule.java`
 
@@ -89,7 +89,7 @@ This is a general-purpose React Native native module for streaming live audio PC
 
 **Files**: Both platforms
 
-**Problem**: Currently emits ~215 events/second at 44.1kHz, overwhelming the React Native bridge.
+**Problem**: Currently emits ~215 events/second at 44.1kHz, overwhelming React Native bridge.
 
 **Solution - Adaptive Batching Algorithm**:
 
@@ -99,6 +99,7 @@ This is a general-purpose React Native native module for streaming live audio PC
   - Low load → decrease interval (10-20ms)
   - High load → increase interval (50-100ms)
 - Add configuration option `eventBatchInterval` for manual override (0 = disable batching)
+- Start at 10ms (100 events/sec) for low latency
 
 **Benefits**:
 
@@ -144,6 +145,17 @@ This is a general-purpose React Native native module for streaming live audio PC
 - Use proper log levels (Log.e/RCTLogError)
 - Catch specific exceptions
 
+#### 2.5 Flush Batch Buffer on Stop
+
+**Files**: Both platforms
+
+**Problem**: Remaining batch data not sent when stopping.
+
+**Solution**:
+
+- Flush batch buffer in `stop()` method
+- Ensures all data is sent before stopping
+
 ### Phase 3: Medium Priority (Best Practices)
 
 #### 3.1 Improve Type Safety
@@ -158,19 +170,7 @@ This is a general-purpose React Native native module for streaming live audio PC
 - Define error interface with codes
 - Add proper JSDoc comments
 
-#### 3.2 Fix JavaScript API Listener Issue
-
-**File**: `index.js`
-
-**Problem**: `removeAllListeners()` prevents multiple subscribers.
-
-**Solution**:
-
-- Don't remove existing listeners on subscription
-- Allow multiple listeners for same event
-- Document behavior change
-
-#### 3.3 Better Exception Handling
+#### 3.2 Better Exception Handling
 
 **File**: `android/src/main/java/com/imxiqi/rnliveaudiostream/RNLiveAudioStreamModule.java`
 
@@ -182,7 +182,7 @@ This is a general-purpose React Native native module for streaming live audio PC
 - Log full stack traces
 - Handle each exception type appropriately
 
-#### 3.4 Update Documentation
+#### 3.3 Update Documentation
 
 **Files**: `README.md`, `package.json`
 
@@ -192,11 +192,11 @@ This is a general-purpose React Native native module for streaming live audio PC
 
 - Update to correct package name `@fugood/react-native-audio-pcm-stream`
 - Document new Promise-based API
-- Add error codes reference
+- Add error codes reference section
 - Add configuration examples
 - Document batching behavior
 
-#### 3.5 Update Dependencies
+#### 3.4 Update Dependencies
 
 **File**: `package.json`
 
@@ -206,7 +206,7 @@ This is a general-purpose React Native native module for streaming live audio PC
 
 - Update ESLint to latest (8.x+)
 - Update Prettier to latest (3.x+)
-- Add testing dependencies (Jest for JS, JUnit for Android, XCTest for iOS)
+- Add testing dependencies
 
 ### Phase 4: Future Enhancements
 
@@ -214,110 +214,177 @@ This is a general-purpose React Native native module for streaming live audio PC
 
 **Files**: Both platforms
 
-**Benefit**: Type safety, better performance, future-proof.
+**Problem**: Legacy modules using `ReactContextBaseJavaModule` and `RCTEventEmitter` lack type safety and performance.
 
-**Approach**:
+**Solution - Complete TurboModules Migration**:
 
-- Generate TypeScript specs
-- Implement NativeModuleSpec
-- Update package.json dependencies
-- Provide migration guide for users
+##### 4.1.1 Generate TypeScript Specs
+
+**Commands**:
+
+```bash
+# Install React Native Codegen (if not already installed)
+npm install react-native-codegen
+
+# Generate specs for both platforms
+npx react-native-codegen android/src/main/java/com/imxiqi/rnliveaudiostream --output-path android/src/main/java/com/imxiqi/rnliveaudiostream --library-name RNLiveAudioStreamSpec
+npx react-native-codegen ios/RNLiveAudioStream --output-path ios/RNLiveAudioStream --library-name RNLiveAudioStreamSpec
+```
+
+**Generated Files**:
+
+- `android/src/main/java/com/imxiqi/rnliveaudiostream/RNLiveAudioStreamSpec.java`
+- `ios/RNLiveAudioStreamSpec.ts`
+
+##### 4.1.2 Implement NativeModuleSpec in Swift (iOS)
+
+**Current**: Obj-C implementation
+
+**New**: Swift implementation with Codegen integration
+
+**Files to create**:
+
+- `ios/RNLiveAudioStream.swift` - Main Swift module
+- `ios/RNLiveAudioStream-BridgingHeader.h` - Swift-Obj-C interop header
+
+**Implementation steps**:
+
+- Extend `NSObject` and implement generated `NativeAudioStreamSpec`
+- Annotate methods with `@objc` and `@objc(resolve:)` for Promise methods
+- Use `DispatchQueue` for async operations on background thread
+- Implement proper error handling with Promise rejection
+- Use weak references to prevent retain cycles
+- Move Base64 encoding to background `DispatchQueue.global().async`
+- Implement batch buffer management
+- Maintain adaptive batching algorithm from Android implementation
+
+##### 4.1.3 Implement NativeModuleSpec in Kotlin (Android)
+
+**Current**: Java implementation
+
+**New**: Kotlin implementation with Codegen integration
+
+**Files to create**:
+
+- `android/src/main/java/com/imxiqi/rnliveaudiostream/RNLiveAudioStreamModule.kt`
+
+**Implementation steps**:
+
+- Extend `ReactContextBaseJavaModule` and implement `NativeAudioStreamSpec`
+- Annotate methods with `@ReactMethod` and `Promise` parameters
+- Use `CoroutineScope(Dispatchers.Default + SupervisorJob())` for async work
+- Implement proper error handling with Promise rejection
+- Add thread synchronization with locks
+- Implement adaptive batching algorithm
+- Use background coroutines for Base64 encoding
+- Implement batch buffer management
+- Properly cancel coroutines in `onCatalystInstanceDestroy()`
+
+##### 4.1.4 Update Package Configuration
+
+**Changes**:
+
+```json
+{
+  "dependencies": {
+    "react-native": "0.76.0",
+    "react-native-codegen": "^0.73.0"
+  },
+  "codegenConfig": {
+    "name": "RNLiveAudioStreamSpec",
+    "type": "modules",
+    "jsSrcsDir": "src"
+  }
+}
+```
+
+**Podspec changes for Swift support**:
+
+```ruby
+s.source_files = "ios/**/*.{h,m,mm,cpp,swift}"
+s.swift_version = "5.0"
+```
+
+##### 4.1.5 Create Migration Guide
+
+**Create**: `MIGRATION.md` in project root
+
+**Content**:
+
+- API changes (Promise-based from v1.3.0, hasPermission removed)
+- Native module file changes (.java → .kt/.swift, .mm → deprecated)
+- New Architecture opt-in via React Native config
+- Testing steps for both architectures
+- Performance differences
+- Common migration issues and solutions
+
+##### 4.1.6 Testing & Validation
+
+**Test scenarios**:
+
+- Basic functionality (init/start/stop/permissions)
+- Adaptive batching behavior (different intervals)
+- Error handling (invalid params, permission denied)
+- Memory leaks (start/stop repeatedly)
+- Performance (bridge overhead with/without batching)
+
+**Validation**:
+
+- Build with Old and New Architecture
+- Validate TypeScript specs
+- Performance benchmarking before/after migration
 
 #### 4.2 Add Automated Tests
 
-**Files**: New test files
+**Test structure**:
 
-**Benefit**: Catch regressions, ensure reliability.
+```
+__tests__/
+├── jest/
+│   ├── api.test.ts
+│   └── batching.test.ts
+├── android/src/test/
+│   ├── AudioRecordTest.kt
+│   ├── BatchingTest.kt
+│   └── ModuleTest.kt
+└── ios/
+    └── RNLiveAudioStreamTests/
+        ├── AudioRecordTests.m
+        ├── BatchingTests.m
+        └── ModuleTests.m
+```
 
-**Approach**:
+**Coverage goals**:
 
-- Jest tests for JavaScript API
-- JUnit tests for Android module
-- XCTest for iOS module
-- Integration tests for full flow
+- JavaScript API: 90%+
+- Android module: 70%+
+- iOS module: 70%+
+- Integration tests
 
 #### 4.3 Add Performance Monitoring
 
-**Files**: Both platforms
+**Implementation**:
 
-**Benefit**: Help users debug performance issues.
-
-**Approach**:
-
-- Track buffer processing times
-- Track event emission rates
+- Track buffer processing times (encode duration, batch emit duration)
+- Track event emission rate (events/second)
 - Expose metrics via debug API
 - Log warnings for performance degradation
 
 #### 4.4 Support Web Platform
 
-**Files**: New platform files
+**Implementation**:
 
-**Benefit**: Make library truly cross-platform.
-
-**Approach**:
-
-- Implement using Web Audio API
+- Use Web Audio API
 - Map AudioRecord/AudioQueue behavior to Web Audio
 - Handle browser permissions
+- Support WebRTC-like use cases
 
 ## Implementation Order
 
 1. **Phase 1 fixes first** - these are critical bugs that prevent production use ✅ **COMPLETED**
 2. **Phase 2 next** - these improve reliability and add adaptive batching ✅ **COMPLETED**
 3. **Phase 3 for polish** - better types, documentation, and dev experience ✅ **COMPLETED**
-4. **Phase 4 last** - major features that can be deferred (future work)
-
-## Phase 1 Status: ✅ COMPLETED
-
-**Completed fixes:**
-
-- ✅ 1.1 Fixed thread leaks - Android (added thread reference, join() with timeout, onCatalystInstanceDestroy())
-- ✅ 1.2 Fixed memory leaks - iOS (changed **unsafe_unretained to **weak, added null checks)
-- ✅ 1.3 Added Promise-based API (all async methods now use Promise)
-- ✅ 1.4 Added thread synchronization (synchronized locks in Android)
-- ✅ 1.5 Fixed podspec path (changed 'iOS/_' to 'ios/_')
-- ✅ 1.6 Removed duplicate permission methods (removed hasPermission())
-- ✅ Updated AGENTS.md with API changes
-- ✅ Updated index.d.ts with new Promise types
-
-**Breaking change:** API is now Promise-based. See AGENTS.md for migration guide.
-
-## Phase 2 Status: ✅ COMPLETED
-
-**Completed enhancements:**
-
-- ✅ 2.1 Implemented adaptive event batching (Android & iOS)
-  - Add `eventBatchInterval` option (default 50ms, 0=disable batching)
-  - Adaptive algorithm adjusts between 10-100ms based on JS thread performance
-  - Starts at 10ms (100 events/sec) for low latency
-  - Increases batch size (decreases frequency) if emit is very fast
-  - Decreases batch size (increases frequency) if emit is slow
-  - Reduces bridge overhead from ~215 to 10-100 events/sec
-- ✅ 2.2 Moved Base64 encoding to background thread (Android & iOS)
-  - Android: Encoding done on audio thread (no change - already async)
-  - iOS: Dispatch encoding to global queue, emit from main queue
-- ✅ 2.3 Added comprehensive error handling (Promise rejection)
-  - Already completed in Phase 1
-- ✅ 2.4 Flush batch buffer on stop (Android & iOS)
-  - Ensures all data is sent before stopping
-- ✅ 2.5 Clean up batch buffer in dealloc (iOS)
-  - Prevents memory leaks of CFMutableStringRef
-- ✅ Updated TypeScript types with eventBatchInterval option
-- ✅ Updated AGENTS.md with batching documentation
-
-**Completed fixes:**
-
-- ✅ 1.1 Fixed thread leaks - Android (added thread reference, join() with timeout, onCatalystInstanceDestroy())
-- ✅ 1.2 Fixed memory leaks - iOS (changed **unsafe_unretained to **weak, added null checks)
-- ✅ 1.3 Added Promise-based API (all async methods now use Promise)
-- ✅ 1.4 Added thread synchronization (synchronized locks in Android)
-- ✅ 1.5 Fixed podspec path (changed 'iOS/_' to 'ios/_')
-- ✅ 1.6 Removed duplicate permission methods (removed hasPermission())
-- ✅ Updated AGENTS.md with API changes
-- ✅ Updated index.d.ts with new Promise types
-
-**Breaking change:** API is now Promise-based. See AGENTS.md for migration guide.
+4. **Phase 4 last** - major features that can be deferred 🔄 **IN PROGRESS**
 
 ## Testing Strategy
 
@@ -331,79 +398,42 @@ After each phase:
 
 ## Notes for Library Users
 
-### Adaptive Batching Behavior
+### Adaptive Batching Behavior (v1.3.0)
 
 The adaptive batching algorithm will:
 
 - Start with 20ms interval (50 events/sec)
 - Monitor JavaScript thread performance
-- Automatically adjust between 10-100ms
+- Automatically adjust between 10-100ms based on load
 - Be transparent to users in most cases
 
 For specific use cases requiring ultra-low latency:
 
-```javascript
+```typescript
 const options = {
-  // ... other options
   eventBatchInterval: 0, // Disable batching
 };
 ```
 
 For maximum performance with acceptable latency:
 
-```javascript
+```typescript
 const options = {
-  // ... other options
   eventBatchInterval: 100, // 100ms batches
 };
 ```
 
-## Phase 3 Status: ✅ COMPLETED
+### Breaking Changes
 
-**Completed enhancements:**
-
-- ✅ 3.1 Improve type safety in TypeScript
-  - Added strict union types for `channels` (1 | 2)
-  - Added strict union types for `bitsPerSample` (8 | 16)
-  - Added `AudioError` interface for error types
-  - Added strict type for `eventBatchInterval` (0 | number)
-- ✅ 3.2 Better exception handling in Android
-  - Added specific exception catching (IllegalArgumentException, SecurityException)
-  - Proper error logging with stack traces
-  - Early rejection for permission denied errors
-- ✅ 3.3 Update documentation
-  - Completely rewrote README with comprehensive API documentation
-  - Fixed package name typos throughout
-  - Added error codes reference section
-  - Added migration guide for v1.3.0 breaking changes
-  - Added adaptive batching documentation
-  - Added API reference section
-- ✅ 3.4 Update dependencies
-  - Updated to ESLint 8.0.0
-  - Updated to Prettier 3.0.0
-  - Updated to eslint-plugin-prettier 5.0.0
-  - Bumped version to 1.3.0
-  - Added "batching" and "noise monitoring" keywords
-
-**Version bump:** v1.2.0 → v1.3.0
-
-**Breaking Changes:**
+**v1.3.0 (Current release):**
 
 - API is now Promise-based (init, start, stop return Promise<void>)
 - Removed hasPermission() method
-- Adaptive batching is enabled by default (50ms)
+- Adaptive batching enabled by default (50ms)
 
-**New Features:**
+**v2.0.0 (After Phase 4 - TurboModules):**
 
-- Adaptive event batching reduces bridge overhead by 10-20x
-- Event batching can be disabled with eventBatchInterval: 0
-- Better error handling with specific error codes
-
-### Breaking Changes
-
-Phase 1-3 changes should be backward compatible except:
-
-- API changes from void to Promise-based (will emit warnings)
-- Multiple listeners support (will be additive, not breaking)
-
-Phase 4 (TurboModules) will be a major version bump with migration guide.
+- Native module files migrated to Kotlin/Swift
+- New Architecture opt-in available
+- Breaking changes documented in MIGRATION.md
+- Full TypeScript type safety with generated specs
