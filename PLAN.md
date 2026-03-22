@@ -266,7 +266,7 @@ This is a general-purpose React Native native module for streaming live audio PC
 1. **Phase 1 fixes first** - these are critical bugs that prevent production use ✅ **COMPLETED**
 2. **Phase 2 next** - these improve reliability and add adaptive batching ✅ **COMPLETED**
 3. **Phase 3 for polish** - better types, documentation, and dev experience ✅ **COMPLETED**
-4. **Phase 4 last** - major features that can be deferred
+4. **Phase 4 last** - major features that can be deferred (future work)
 
 ## Phase 1 Status: ✅ COMPLETED
 
