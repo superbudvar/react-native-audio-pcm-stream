@@ -1,0 +1,1 @@
+/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/build/intermediates/cxx/Debug/4z196u6b/obj/armeabi-v7a

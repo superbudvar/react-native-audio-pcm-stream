@@ -147,3 +147,83 @@ The `hasPermission()` method has been removed. Use `checkPermission()` instead (
 3. Update `index.js` to expose new methods
 4. Add error handling and logging
 5. Update README if user-facing changes
+
+### TurboModule Migration Learnings
+
+**Full C++/JSI TurboModule Implementation** (v1.4.0+):
+
+**Codegen integration**:
+
+- React Native codegen automatically generates spec implementation (no manual NativeLiveAudioStreamSpec.cpp needed)
+- Generated files appear in `android/build/generated/source/codegen/jni/`
+- Use `react_codegen_${MODULE_NAME}` library naming pattern (codegen expectation)
+- Include generated files via `file(GLOB LIB_CODEGEN_SRCS CONFIGURE_DEPENDS ...)`
+- Don't call `target_compile_reactnative_options()` - causes "hermestooling" STL conflict
+- Link to `ReactAndroid::reactnative`, `ReactAndroid::jsi`, `fbjni::fbjni` prefab libraries
+- Prefab handles library loading - remove `System.loadLibrary()` from Kotlin companion object
+
+**Generated spec methods must match exactly**:
+
+**Generated spec methods must match exactly**: Kotlin module extending `NativeLiveAudioStreamSpec` requires exact method signatures from generated Java spec. Small differences cause compilation failures:
+
+- `removeListener(String eventName)` vs `removeListeners(Double count)` - name AND parameter type must match
+- `init(ReadableMap)` vs `init(ReadableMap, Promise promise)` - missing Promise param breaks spec compliance
+- Promise methods MUST call `resolve()` or `reject()` - methods returning void won't compile
+
+**React Native 0.81.5 package structure changes**:
+
+- `DeviceEventManagerModule` import path: `com.facebook.react.modules.core.DeviceEventManagerModule` (not legacy location)
+- Event emitter access: Use `getReactApplicationContext().getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)`
+
+**Expo autolinking expects specific codegen artifact location**:
+
+- Expected: `android/build/generated/source/codegen/jni/`
+- Manual codegen creates: `android/src/main/jni/codegen/`
+- Manual codegen outputs: `android/generated/android/app/build/generated/source/codegen/jni/` (wrong)
+- Autolinking fails if artifacts aren't in expected location
+
+**build.gradle for TurboModule requires specific structure**:
+
+- Must check `isNewArchitectureEnabled()` before applying plugins
+- Apply `'com.facebook.react'` plugin BEFORE `'com.android.library'` plugin (inside check)
+- Must declare explicit `namespace` in `android {}` block (consumer apps don't default it)
+- Must include `externalNativeBuild { cmake { path = '...' } }`
+- Must include `buildFeatures { prefab true }`
+
+**CMakeLists.txt cleanup critical when removing files**:
+
+- Removing `jni_bridge.cpp` doesn't automatically update CMakeLists.txt references
+- Build will fail until CMakeLists.txt matches actual files
+- All native build files referenced in CMakeLists.txt must exist
+
+**CodegenConfig in package.json triggers generation regardless of spec file presence**:
+
+- Removing `NativeLiveAudioStream.ts` doesn't stop codegen from running
+- Codegen runs due to `codegenConfig` in package.json, not spec file existence
+- Must remove `codegenConfig` to disable automatic codegen
+
+**React Native internal codegen errors can block all builds**:
+
+- Codegen error in `NativeDOM.js` (React Native internal file) caused build failures
+- This error is not related to our library at all
+- Codegen errors cascade across all libraries even if our code is correct
+- May be React Native 0.81.5 bug or incompatibility
+
+**Multiple codegen artifact locations exist**:
+
+- `android/build/generated/source/codegen/jni/` - What Expo expects (correct)
+- `android/generated/android/app/build/generated/source/codegen/jni/` - Manual output (wrong nested structure)
+- `android/src/main/jni/codegen/` - Another manual location
+- Using wrong location causes autolinking to fail
+
+**Manual codegen path output differs from expectation**:
+
+- Command: `npx react-native codegen --outputPath ./android/generated`
+- Actual output: `./android/generated/android/app/build/generated/source/codegen/`
+- Extra `android/app/` nesting causes autolinking to not find artifacts
+
+**Workaround for codegen issues**:
+
+- Remove `codegenConfig` from package.json to disable automatic generation
+- Use manual codegen artifacts if available
+- Or skip C++/JSI implementation and use Kotlin-only module temporarily

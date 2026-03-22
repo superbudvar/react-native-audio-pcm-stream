@@ -1,0 +1,8 @@
+{
+  "enabled": true,
+  "prefabPath": "/home/budvar/.gradle/caches/modules-2/files-2.1/com.google.prefab/cli/2.1.0/aa32fec809c44fa531f01dcfb739b5b3304d3050/cli-2.1.0-all.jar",
+  "packages": [
+    "/home/budvar/.gradle/caches/8.14.3/transforms/cd9fd1633b8cbb585ae18556210d590b/transformed/react-android-0.81.5-release/prefab",
+    "/home/budvar/.gradle/caches/8.14.3/transforms/5c0a9bd61bc414562369c470f16ff6c8/transformed/fbjni-0.3.0/prefab"
+  ]
+}

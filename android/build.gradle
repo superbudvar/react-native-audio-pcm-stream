@@ -10,9 +10,24 @@ def safeExtGet(prop, fallback) {
     rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
 }
 
-android {
-    namespace "com.imxiqi.rnliveaudiostream"
-    compileSdkVersion safeExtGet("compileSdkVersion", DEFAULT_COMPILE_SDK_VERSION)
+def reactNativeArchitectures() {
+    def value = project.getProperties().get("reactNativeArchitectures")
+    return value ? value.split(",") : ["armeabi-v7a", "arm64-v8a", "x86", "x86_64"]
+}
+
+def isNewArchitectureEnabled() {
+    return rootProject.hasProperty("newArchEnabled") && rootProject.getProperty("newArchEnabled") == "true"
+}
+
+if (isNewArchitectureEnabled()) {
+    apply plugin: 'com.facebook.react'
+}
+
+def reactNativeRootDir = file("$rootDir/../node_modules/react-native")
+
+    android {
+        namespace "com.superbudvar.rnaudiopcm"
+        compileSdkVersion safeExtGet("compileSdkVersion", DEFAULT_COMPILE_SDK_VERSION)
     buildToolsVersion safeExtGet("buildToolsVersion", DEFAULT_BUILD_TOOLS_VERSION)
 
     defaultConfig {
@@ -20,14 +35,34 @@ android {
         targetSdkVersion safeExtGet('targetSdkVersion', DEFAULT_TARGET_SDK_VERSION)
         versionCode 1
         versionName "1.0"
+
+        ndk {
+            abiFilters (*reactNativeArchitectures())
+        }
     }
 
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
     }
+
+    // C++/JSI integration disabled due to React Native 0.81.5 prefab STL incompatibility
+    // Prefab uses c++_static but codegen-generated specs require c++_shared
+    // Blocker: No known workaround without modifying React Native source or waiting for update
+    // See AGENTS.md for details and tracking issue
+
+    // buildFeatures {
+    //     prefab true
+    // }
+
+    // externalNativeBuild {
+    //     cmake {
+    //         path = file('src/main/jni/CMakeLists.txt')
+    //     }
+    // }
 }
 
 dependencies {
     compileOnly 'com.facebook.react:react-native:+'
     implementation "org.jetbrains.kotlin:kotlin-stdlib:${safeExtGet('kotlinVersion', '1.8.0')}"
+    implementation 'com.facebook.fbjni:fbjni:0.3.0'
 }

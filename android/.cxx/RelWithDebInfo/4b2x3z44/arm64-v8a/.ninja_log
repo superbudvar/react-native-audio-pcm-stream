@@ -1,0 +1,9 @@
+# ninja log v5
+0	1129	1774155336658070628	CMakeFiles/rnliveaudiostream_spec.dir/cpp/AudioBufferManager.cpp.o	263ea1e9f6abbe66
+7	1036	1774155362285219966	CMakeFiles/rnliveaudiostream_spec.dir/jni_bridge.cpp.o	500d2de043cfec0f
+1036	1072	1774155362332232815	/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/build/intermediates/cxx/RelWithDebInfo/4b2x3z44/obj/arm64-v8a/librnliveaudiostream_spec.so	ddac88aafc1b3503
+0	10	0	clean	ae40fa222f0493ee
+7	2871	1774155742479335018	CMakeFiles/rnliveaudiostream_spec.dir/jni_bridge.cpp.o	500d2de043cfec0f
+11	5887	1774155745419419374	CMakeFiles/rnliveaudiostream_spec.dir/cpp/AudioBufferManager.cpp.o	263ea1e9f6abbe66
+5888	6010	1774155745616091684	/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/build/intermediates/cxx/RelWithDebInfo/4b2x3z44/obj/arm64-v8a/librnliveaudiostream_spec.so	ddac88aafc1b3503
+5	40	1774155931345508207	/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/build/intermediates/cxx/RelWithDebInfo/4b2x3z44/obj/arm64-v8a/librnliveaudiostream_spec.so	ddac88aafc1b3503

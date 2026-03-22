@@ -1,0 +1,1 @@
+/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/src/main/jni/CMakeLists.txt

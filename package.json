@@ -1,5 +1,5 @@
 {
-  "name": "@fugood/react-native-audio-pcm-stream",
+  "name": "@superbudvar/react-native-audio-pcm-stream",
   "version": "1.3.0",
   "description": "Get audio PCM stream data for React Native - with New Architecture support, improved permission handling, and adaptive event batching",
   "license": "MIT",
@@ -25,20 +25,20 @@
     "url": "https://github.com/mybigday/react-native-audio-pcm-stream.git"
   },
   "author": "Qi Xi <me@imxiqi.com> (https://www.imxiqi.com/)",
+  "codegenConfig": {
+    "name": "RNLiveAudioStreamSpec",
+    "type": "modules",
+    "jsSrcsDir": "."
+  },
   "devDependencies": {
     "@react-native-community/cli": "^20.1.2",
     "babel-eslint": "^8.0.0",
     "eslint": "^8.0.0",
     "eslint-plugin-prettier": "^5.0.0",
     "prettier": "^3.0.0",
-    "react-native-codegen": "^0.70.7"
+    "react-native": "0.81.5"
   },
   "peerDependencies": {
     "react-native": ">=0.60.0"
-  },
-  "codegenConfig": {
-    "name": "RNLiveAudioStreamSpec",
-    "type": "modules",
-    "jsSrcsDir": "."
   }
 }

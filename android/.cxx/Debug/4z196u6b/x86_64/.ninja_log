@@ -1,0 +1,4 @@
+# ninja log v5
+15	13340	1774156407583000569	CMakeFiles/rnliveaudiostream_spec.dir/cpp/AudioBufferManager.cpp.o	7734abf357ee40fa
+0	14301	1774156408490834284	CMakeFiles/rnliveaudiostream_spec.dir/jni_bridge.cpp.o	d21e8b454d2805c0
+14305	14669	1774156408903033453	/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/build/intermediates/cxx/Debug/4z196u6b/obj/x86_64/librnliveaudiostream_spec.so	cc870a336d3163de

@@ -1,0 +1,27 @@
+{
+  "buildFiles": [
+    "/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/src/main/jni/CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "/mnt/build/Android/Sdk/cmake/3.22.1/bin/ninja",
+      "-C",
+      "/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/.cxx/Debug/4z196u6b/x86_64",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "/mnt/build/Android/Sdk/cmake/3.22.1/bin/ninja",
+    "-C",
+    "/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/.cxx/Debug/4z196u6b/x86_64",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "rnliveaudiostream_spec::@6890427a1f51a3e7e1df": {
+      "artifactName": "rnliveaudiostream_spec",
+      "abi": "x86_64",
+      "output": "/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/build/intermediates/cxx/Debug/4z196u6b/obj/x86_64/librnliveaudiostream_spec.so",
+      "runtimeFiles": []
+    }
+  }
+}
