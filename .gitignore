@@ -64,3 +64,8 @@ buck-out/
 **/.settings
 **/.factorypath
 .vscode
+
+# Codegen build outputs
+build/generated/
+android/app/build/
+ios/build/

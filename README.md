@@ -2,6 +2,8 @@
 
 Get live audio stream data for React Native. Ideal for live voice recognition (transcribing), noise monitoring, and real-time audio analysis.
 
+**🚀 New Architecture Support**: This library is being migrated to TurboModules (New Architecture) for better type safety and performance. See [MIGRATION.md](MIGRATION.md) for details.
+
 This module is modified from [react-native-audio-record](https://github.com/goodatlas/react-native-audio-record). Instead of saving to an audio file, it only emits events with live data. By doing this, it can reduce memory usage and eliminate file operation overhead in case that an audio file is not necessary (e.g. live transcribing).
 
 ## Install
@@ -11,6 +13,13 @@ yarn add @fugood/react-native-audio-pcm-stream
 cd ios
 pod install
 ```
+
+**Version Note**:
+
+- **v1.3.x**: Legacy architecture (Obj-C/Java) with adaptive batching
+- **v2.0.0**: New Architecture (TurboModules) with Swift/Kotlin - Fully implemented, ready for testing
+
+See [MIGRATION.md](MIGRATION.md) for upgrade guide and TurboModules details.
 
 ## Add Microphone Permissions
 

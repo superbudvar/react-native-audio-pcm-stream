@@ -26,13 +26,19 @@
   },
   "author": "Qi Xi <me@imxiqi.com> (https://www.imxiqi.com/)",
   "devDependencies": {
+    "@react-native-community/cli": "^20.1.2",
     "babel-eslint": "^8.0.0",
     "eslint": "^8.0.0",
     "eslint-plugin-prettier": "^5.0.0",
-    "prettier": "^3.0.0"
+    "prettier": "^3.0.0",
+    "react-native-codegen": "^0.70.7"
   },
-  "dependencies": {},
   "peerDependencies": {
     "react-native": ">=0.60.0"
+  },
+  "codegenConfig": {
+    "name": "RNLiveAudioStreamSpec",
+    "type": "modules",
+    "jsSrcsDir": "."
   }
 }
