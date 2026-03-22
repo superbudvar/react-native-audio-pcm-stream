@@ -18,7 +18,7 @@ import java.util.Arrays.copyOfRange
 import java.util.Arrays.sort
 
 class RNLiveAudioStreamModule(reactContext: ReactApplicationContext) :
-  NativeLiveAudioStreamSpec(reactContext) {
+  NativeLiveAudioStreamSpec {
 
   private val reactContext: ReactApplicationContext
   private var eventEmitter: DeviceEventManagerModule.RCTDeviceEventEmitter? = null

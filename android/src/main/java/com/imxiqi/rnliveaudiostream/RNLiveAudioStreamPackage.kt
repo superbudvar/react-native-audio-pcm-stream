@@ -1,19 +1,16 @@
 package com.imxiqi.rnliveaudiostream
 
+import com.facebook.react.ReactPackage
+import com.facebook.react.bridge.NativeModule
 import com.facebook.react.bridge.ReactApplicationContext
-import com.facebook.react.bridge.UIManagerModule
-import com.facebook.react.uimanager.ViewManagerResolver
+import com.facebook.react.uimanager.ViewManager
 
-class RNLiveAudioStreamPackage : NativeLiveAudioStreamSpecPackage {
-  override fun getModule(name: String, reactContext: ReactApplicationContext): Any? {
-    return if (name == RNLiveAudioStreamModule.NAME) {
-      RNLiveAudioStreamModule(reactContext)
-    } else {
-      null
-    }
+class RNLiveAudioStreamPackage : ReactPackage {
+  override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> {
+    return listOf(RNLiveAudioStreamModule(reactContext))
   }
 
-  override fun getReactModuleInfoProvider(): ViewManagerResolver {
-    return ViewManagerResolver { emptyList() }
+  override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<*, *>> {
+    return emptyList()
   }
 }

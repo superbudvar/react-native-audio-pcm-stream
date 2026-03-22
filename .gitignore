@@ -69,3 +69,6 @@ buck-out/
 build/generated/
 android/app/build/
 ios/build/
+
+# Package managers
+package-lock.json
