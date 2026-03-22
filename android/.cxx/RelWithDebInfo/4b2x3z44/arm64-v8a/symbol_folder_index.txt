@@ -1,1 +1,0 @@
-/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/build/intermediates/cxx/RelWithDebInfo/4b2x3z44/obj/arm64-v8a

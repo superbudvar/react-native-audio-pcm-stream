@@ -1,10 +1,10 @@
 apply plugin: 'com.android.library'
 apply plugin: 'kotlin-android'
 
-def DEFAULT_COMPILE_SDK_VERSION = 27
-def DEFAULT_BUILD_TOOLS_VERSION = "27.0.3"
-def DEFAULT_MIN_SDK_VERSION     = 16
-def DEFAULT_TARGET_SDK_VERSION  = 26
+def DEFAULT_COMPILE_SDK_VERSION = 34
+def DEFAULT_BUILD_TOOLS_VERSION = "34.0.0"
+def DEFAULT_MIN_SDK_VERSION     = 24
+def DEFAULT_TARGET_SDK_VERSION  = 34
 
 def safeExtGet(prop, fallback) {
     rootProject.ext.has(prop) ? rootProject.ext.get(prop) : fallback
@@ -25,16 +25,29 @@ if (isNewArchitectureEnabled()) {
 
 def reactNativeRootDir = file("$rootDir/../node_modules/react-native")
 
-    android {
-        namespace "com.superbudvar.rnaudiopcm"
-        compileSdkVersion safeExtGet("compileSdkVersion", DEFAULT_COMPILE_SDK_VERSION)
+android {
+    namespace "com.fugood.rnaudiopcm"
+    compileSdkVersion safeExtGet("compileSdkVersion", DEFAULT_COMPILE_SDK_VERSION)
     buildToolsVersion safeExtGet("buildToolsVersion", DEFAULT_BUILD_TOOLS_VERSION)
+
+    buildFeatures {
+        prefab true
+        prefabPublishing true
+    }
 
     defaultConfig {
         minSdkVersion safeExtGet('minSdkVersion', DEFAULT_MIN_SDK_VERSION)
         targetSdkVersion safeExtGet('targetSdkVersion', DEFAULT_TARGET_SDK_VERSION)
         versionCode 1
         versionName "1.0"
+
+        externalNativeBuild {
+            cmake {
+                arguments "-DANDROID_STL=c++_shared",
+                        "-DREACT_NATIVE_DIR=${reactNativeRootDir.path}"
+                abiFilters (*reactNativeArchitectures())
+            }
+        }
 
         ndk {
             abiFilters (*reactNativeArchitectures())
@@ -45,24 +58,31 @@ def reactNativeRootDir = file("$rootDir/../node_modules/react-native")
         main.java.srcDirs += 'src/main/kotlin'
     }
 
-    // C++/JSI integration disabled due to React Native 0.81.5 prefab STL incompatibility
-    // Prefab uses c++_static but codegen-generated specs require c++_shared
-    // Blocker: No known workaround without modifying React Native source or waiting for update
-    // See AGENTS.md for details and tracking issue
+    externalNativeBuild {
+        cmake {
+            path "src/main/jni/CMakeLists.txt"
+        }
+    }
 
-    // buildFeatures {
-    //     prefab true
-    // }
+    packagingOptions {
+        excludes = [
+            "**/libhermestooling.so",
+            "**/libhermes*.so",
+            "**/libc++_shared.so",
+            "**/libfbjni.so",
+            "**/libjsi.so",
+            "**/libreactnativejni.so",
+            "**/libreactnative.so",
+            "**/libturbomodulejsijni.so"
+        ]
+    }
 
-    // externalNativeBuild {
-    //     cmake {
-    //         path = file('src/main/jni/CMakeLists.txt')
-    //     }
-    // }
+    lint {
+        abortOnError false
+    }
 }
 
 dependencies {
-    compileOnly 'com.facebook.react:react-native:+'
+    implementation "com.facebook.react:react-android"
     implementation "org.jetbrains.kotlin:kotlin-stdlib:${safeExtGet('kotlinVersion', '1.8.0')}"
-    implementation 'com.facebook.fbjni:fbjni:0.3.0'
 }

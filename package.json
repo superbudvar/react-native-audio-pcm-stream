@@ -1,5 +1,5 @@
 {
-  "name": "@superbudvar/react-native-audio-pcm-stream",
+  "name": "@fugood/react-native-audio-pcm-stream",
   "version": "1.3.0",
   "description": "Get audio PCM stream data for React Native - with New Architecture support, improved permission handling, and adaptive event batching",
   "license": "MIT",
@@ -28,7 +28,10 @@
   "codegenConfig": {
     "name": "RNLiveAudioStreamSpec",
     "type": "modules",
-    "jsSrcsDir": "."
+    "jsSrcsDir": ".",
+    "android": {
+      "javaPackageName": "com.fugood.rnaudiopcm"
+    }
   },
   "devDependencies": {
     "@react-native-community/cli": "^20.1.2",

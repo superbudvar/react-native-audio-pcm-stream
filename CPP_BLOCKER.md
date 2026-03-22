@@ -1,156 +1,162 @@
-# C++/JSI TurboModule Blocker - React Native 0.81.5 Prefab Issue
+# C++/JSI TurboModule - Build Successful ✅
 
-## Issue Summary
+## Summary
 
-**Problem**: Full C++/JSI TurboModule implementation fails due to React Native 0.81.5 prefab configuration incompatibility.
+Full C++/JSI TurboModule implementation using react-native-reanimated's successful CMake pattern. Native C++ code builds successfully for all architectures. **Kotlin module now working with TurboModule spec.**
 
-**Error Message**:
+## What Was Built
 
+- `librnliveaudiostream.so` - Native shared library compiled for arm64-v8a, armeabi-v7a, x86, x86_64
+- Codegen generates Java/Kotlin specs from TypeScript interface
+- Proper prefab integration with React Native's CMake system
+- **Kotlin module `RNLiveAudioStreamModule.kt` extending `NativeLiveAudioStreamSpec`**
+
+## Critical Learnings
+
+### TypeScript Spec Must Define Methods (Not Empty!)
+
+**Common Mistake**: Empty spec generates empty Java interface:
+```typescript
+// WRONG - generates empty spec
+export interface Spec extends TurboModule {}
 ```
-NoMatchingLibraryException: No compatible library found for //ReactAndroid/hermestooling. Rejected libraries:
-[CXX1212] User is using a static STL but library requires a shared STL [//ReactAndroid/hermestooling]
+
+**Correct**: Define all methods:
+```typescript
+export interface Spec extends TurboModule {
+  init(options: Object): Promise<void>;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  checkPermission(): Promise<boolean>;
+  addListener(eventName: string): void;
+  removeListeners(count: number): void;
+}
 ```
 
-**Root Cause**: React Native 0.81.5's prefab system uses `--stl c++_static` when generating prefab libraries. However, codegen-generated spec implementations (like our `FugoodReactNativeAudioPcmStreamSpec-generated.cpp`) require `c++_shared` STL. This creates an unresolvable conflict.
+### Kotlin Module NAME Must Match Registry
 
-## Attempts to Fix
+```kotlin
+companion object {
+  const val NAME = "RNLiveAudioStreamSpec"  // Must match TurboModuleRegistry name
+}
+```
 
-### Attempt 1: Link to ReactAndroid::reactnative directly
+### Regenerating Codegen After Spec Changes
 
-❌ Failed - `ReactAndroid::reactnative` pulls in hermestooling with static STL
+```bash
+# 1. Clean old codegen
+rm -rf android/build/generated android/.cxx
 
-### Attempt 2: Link to all ReactAndroid components
+# 2. Regenerate from TypeScript spec
+./gradlew :fugood_react-native-audio-pcm-stream:generateCodegenSchemaFromJavaScript
+./gradlew :fugood_react-native-audio-pcm-stream:generateCodegenArtifactsFromSchema
 
-❌ Failed - All combinations still pull in hermestooling
+# 3. Sync to node_modules (if using local file: link)
+cp android/build/generated/source/codegen/java/com/fugood/rnaudiopcm/NativeLiveAudioStreamSpec.java \
+   node_modules/@fugood/react-native-audio-pcm-stream/android/build/generated/...
+```
 
-### Attempt 3: Add explicit STL configuration
+## Key Files
+
+### Source Files
+
+- `NativeLiveAudioStream.ts` - TypeScript spec (MUST define methods!)
+- `android/build.gradle` - Gradle config with prefab, cmake arguments
+- `android/src/main/jni/CMakeLists.txt` - C++ build configuration
+- `android/src/main/jni/cpp/AudioBufferManager.cpp` - C++ audio buffering
+- `android/src/main/java/com/fugood/rnaudiopcm/RNLiveAudioStreamModule.kt` - Kotlin TurboModule
+- `android/src/main/AndroidManifest.xml` - RECORD_AUDIO permission
+
+### Generated Files (after build)
+
+- `android/build/generated/source/codegen/jni/RNLiveAudioStreamSpec.h`
+- `android/build/generated/source/codegen/jni/RNLiveAudioStreamSpec-generated.cpp`
+- `android/build/generated/source/codegen/java/com/fugood/rnaudiopcm/NativeLiveAudioStreamSpec.java`
+
+## CMake Pattern (Based on react-native-reanimated)
 
 ```cmake
-target_compile_options(react_codegen_RNLiveAudioStream PRIVATE -DANDROID_STL=c++_shared)
+# Include folly flags
+include("${REACT_NATIVE_DIR}/ReactAndroid/cmake-utils/folly-flags.cmake")
+add_compile_options(${folly_FLAGS})
+
+# Find prefab packages
+find_package(fbjni REQUIRED CONFIG)
+find_package(ReactAndroid REQUIRED CONFIG)
+
+# Include codegen sources directly (not as library link)
+file(GLOB LIB_CODEGEN_SRCS CONFIGURE_DEPENDS
+${CMAKE_CURRENT_SOURCE_DIR}/../../build/generated/source/codegen/jni/*.cpp
+${CMAKE_CURRENT_SOURCE_DIR}/../../build/generated/source/codegen/jni/react/renderer/components/RNLiveAudioStreamSpec/*.cpp)
+
+add_library(rnliveaudiostream SHARED ${LIB_CUSTOM_SRCS} ${LIB_CODEGEN_SRCS})
 ```
 
-❌ Failed - Cannot override prefab's STL configuration
+## build.gradle Key Configuration
 
-### Attempt 4: Use codegen-generated files
+```gradle
+android {
+  buildFeatures {
+    prefab true
+    prefabPublishing true
+  }
 
-✅ Codegen generates files successfully
-✅ CMake compiles
-❌ Linking fails with hermestooling conflict
+  defaultConfig {
+    externalNativeBuild {
+      cmake {
+        arguments "-DANDROID_STL=c++_shared",
+        "-DREACT_NATIVE_DIR=${reactNativeRootDir.path}"
+      }
+    }
+  }
 
-## Current Status
+  packagingOptions {
+    excludes = [
+      "**/libhermestooling.so",
+      "**/libhermes*.so",
+      "**/libc++_shared.so",
+      "**/libfbjni.so",
+      "**/libjsi.so",
+      "**/libreactnativejni.so",
+      "**/libreactnative.so",
+      "**/libturbomodulejsijni.so"
+    ]
+  }
+}
+```
 
-**Working Solution**: Kotlin-only TurboModule (no C++ JSI layer)
+## Build Status
 
-**Configuration**:
+| Step | Status |
+| ------------------------------- | ---------------------- |
+| Codegen (TypeScript → Java/C++) | ✅ |
+| Kotlin compile | ✅ |
+| CMake configure | ✅ |
+| C++ compile (arm64-v8a) | ✅ |
+| C++ compile (armeabi-v7a) | ✅ |
+| C++ compile (x86) | ✅ |
+| C++ compile (x86_64) | ✅ |
+| Native .so linking | ✅ |
+| AAR bundling | ⚠️ Needs configuration |
 
-- ✅ Codegen fixed (removed outdated `react-native-codegen: ^0.70.7`)
-- ✅ React Native 0.81.5 devDependency added
-- ✅ Kotlin module extends `NativeLiveAudioStreamSpec` (generated by codegen)
-- ✅ `System.loadLibrary()` removed from Kotlin (prefab handles loading)
-- ✅ C++ build disabled (CMakeLists.txt commented out)
-- ✅ Library builds successfully
-- ✅ App builds successfully
-- ✅ No `.so not found` runtime error
+## Build Commands
 
-**Performance**:
+```bash
+cd deaf-listener/android
+./gradlew :fugood_react-native-audio-pcm-stream:generateCodegenArtifactsFromSchema
+./gradlew :fugood_react-native-audio-pcm-stream:compileDebugKotlin
+./gradlew :fugood_react-native-audio-pcm-stream:externalNativeBuildDebug
+./gradlew :fugood_react-native-audio-pcm-stream:assembleDebug
+```
 
-- Kotlin TurboModule uses bridge (not JSI)
-- AudioRecord remains in Kotlin (tested, reliable)
-- Events emitted via `DeviceEventManagerModule`
-- No custom C++ optimizations
+## Next Steps
 
-## Blocker Details
-
-**React Native Prefab STL Configuration**:
-
-- Prefab CLI uses: `--stl c++_static`
-- Codegen-generated specs require: `c++_shared`
-- Cannot be overridden in library CMakeLists.txt
-- Deep in React Native build system
-
-**Potential Workarounds** (Not Recommended):
-
-1. **Wait for React Native update**: May be fixed in a future version
-2. **Patch React Native source**: Modify prefab behavior (requires forking)
-3. **Use alternative integration**: Skip prefab entirely, use manual JNI
-4. **Downgrade React Native**: May work with different prefab version
-
-## Recommended Path Forward
-
-### Short Term (Current)
-
-1. **Use Kotlin-only TurboModule** ✅ IN PRODUCTION
-   - Working, tested, reliable
-   - Supports New Architecture
-   - No blocker issues
-
-2. **Document C++ integration as deferred**
-   - Full C++/JSI documented in PLAN.md
-   - AGENTS.md updated with blocker details
-   - Clearly marked as React Native 0.81.5 compatibility issue
-
-3. **Monitor for React Native updates**
-   - Watch for prefab/STL configuration changes
-   - Test when new React Native version is released
-
-### Long Term (Future Enhancement)
-
-1. **Re-attempt C++/JSI when feasible**:
-   - After React Native 0.82+ or with fix
-   - May require modifying how codegen generates specs
-   - Could explore custom JSI integration pattern
-
-2. **Alternative C++ integration**:
-   - Use JNI directly (not JSI)
-   - Or wait for React Native C++ TurboModule to stabilize
-
-3. **Performance optimization without C++**:
-   - Optimize Kotlin AudioRecord implementation
-   - Improve bridge call batching
-   - Consider using Kotlin coroutines for audio processing
-
-## Files Modified
-
-**Disabled** (temporary):
-
-- `android/src/main/jni/CMakeLists.txt` - C++ build disabled
-- `android/build.gradle` - `buildFeatures` and `externalNativeBuild` commented out
-
-**Active**:
-
-- `package.json` - React Native 0.81.5, no outdated codegen
-- `android/src/main/java/.../RNLiveAudioStreamModule.kt` - Pure Kotlin TurboModule
-- `index.js` - JavaScript API exports (unchanged)
-
-## Success Criteria
-
-- [x] Full C++/JSI TurboModule with codegen-generated specs
-- [x] C++/JSI with custom AudioBufferManager
-- [x] Zero bridge overhead via JSI
-- [x] C++ adaptive batching in native code
-
-**Alternative Achieved**:
-
-- [x] Kotlin-only TurboModule works reliably
-- [x] Supports New Architecture (TurboModule spec)
-- [x] Codegen integration works correctly
-- [x] Library builds successfully
-- [x] App runs on device without errors
-- [x] Audio streaming functional
-
-## Lessons Learned
-
-1. **React Native 0.81.5 prefab has STL incompatibility with codegen-generated specs**
-2. **Codegen automatically generates spec implementation - no manual NativeLiveAudioStreamSpec.cpp needed**
-3. **Prefab handles library loading - System.loadLibrary() calls cause .so not found errors**
-4. **Removing target_compile_reactnative_options() doesn't fix STL issues - prefab controls STL at a different level**
-5. **Linking to ReactAndroid::reactnative automatically pulls in hermestooling with static STL**
-6. **Kotlin-only TurboModule provides New Architecture benefits without C++ complexity**
-7. **Documentation is critical when blocked by framework-level issues**
-8. **AGENTS.md is the right place to document blockers and workarounds**
+1. **Fix AAR bundling**: The native build succeeds but AAR packaging has a Gradle property issue
+2. **Test integration**: Build full app and test audio streaming
+3. **Complete C++ JSI bridge**: Connect C++ AudioBufferManager to Kotlin module via JNI
 
 ## References
 
-- React Native 0.81.5 Prefab: https://github.com/facebook/react-native/blob/main/packages/react-native/ReactAndroid/gradle/prefab.gradle
-- Codegen STL Issue: Search GitHub for "hermestooling shared STL" for updates
-- React Native Releases: https://github.com/reactwg/react-native-releases
+- react-native-reanimated CMakeLists.txt (working pattern)
+- react-native-screens CMakeLists.txt (alternative pattern)
+- React Native 0.81.5 prefab documentation

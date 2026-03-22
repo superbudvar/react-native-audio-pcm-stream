@@ -3,7 +3,7 @@ module.exports = {
     platforms: {
       android: {
         sourceDir: './android',
-        packageImportPath: 'import com.imxiqi.rnliveaudiostream.RNLiveAudioStreamPackage;',
+        packageImportPath: 'import com.fugood.rnaudiopcm.RNLiveAudioStreamPackage;',
         packageInstance: 'new RNLiveAudioStreamPackage()',
       },
     },

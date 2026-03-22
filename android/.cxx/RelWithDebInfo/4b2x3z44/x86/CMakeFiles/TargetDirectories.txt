@@ -1,3 +1,0 @@
-/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/.cxx/RelWithDebInfo/4b2x3z44/x86/CMakeFiles/rnliveaudiostream_spec.dir
-/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/.cxx/RelWithDebInfo/4b2x3z44/x86/CMakeFiles/edit_cache.dir
-/home/budvar/projects/projects2/notifier/react-native-audio-pcm-stream/android/.cxx/RelWithDebInfo/4b2x3z44/x86/CMakeFiles/rebuild_cache.dir

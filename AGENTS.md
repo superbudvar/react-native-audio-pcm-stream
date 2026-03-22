@@ -162,13 +162,37 @@ The `hasPermission()` method has been removed. Use `checkPermission()` instead (
 - Link to `ReactAndroid::reactnative`, `ReactAndroid::jsi`, `fbjni::fbjni` prefab libraries
 - Prefab handles library loading - remove `System.loadLibrary()` from Kotlin companion object
 
-**Generated spec methods must match exactly**:
+**Critical: TypeScript Spec Must Define Methods**: Empty `interface Spec extends TurboModule {}` generates empty Java spec. Kotlin module cannot override methods that don't exist in generated spec. Define all methods in `NativeModule.ts` before codegen.
 
-**Generated spec methods must match exactly**: Kotlin module extending `NativeLiveAudioStreamSpec` requires exact method signatures from generated Java spec. Small differences cause compilation failures:
+**Kotlin Module NAME Constant**: Must match TurboModule registry name exactly: `const val NAME = "RNLiveAudioStreamSpec"` not "RNLiveAudioStream" or build fails with "Module not found".
+
+**Generated spec methods must match exactly**: 
+
+Kotlin module extending `NativeLiveAudioStreamSpec` requires exact method signatures from generated Java spec. Small differences cause compilation failures:
 
 - `removeListener(String eventName)` vs `removeListeners(Double count)` - name AND parameter type must match
 - `init(ReadableMap)` vs `init(ReadableMap, Promise promise)` - missing Promise param breaks spec compliance
 - Promise methods MUST call `resolve()` or `reject()` - methods returning void won't compile
+
+**Regenerating Codegen After Spec Changes**:
+
+```bash
+# 1. Delete old codegen
+rm -rf android/build/generated android/.cxx
+
+# 2. Regenerate
+./gradlew :fugood_react-native-audio-pcm-stream:generateCodegenSchemaFromJavaScript
+./gradlew :fugood_react-native-audio-pcm-stream:generateCodegenArtifactsFromSchema
+
+# 3. Sync to node_modules (if linked locally)
+cp android/build/generated/source/codegen/java/com/fugood/rnaudiopcm/NativeLiveAudioStreamSpec.java \
+   ../deaf-listener/node_modules/@fugood/react-native-audio-pcm-stream/android/build/generated/...
+```
+
+**TurboModule vs Legacy Bridge Pattern**:
+- Legacy: Kotlin extends `ReactContextBaseJavaModule`, defines methods with `@ReactMethod`
+- TurboModule: TypeScript spec → codegen generates abstract spec → Kotlin extends generated spec
+- TurboModule requires exact signature match; legacy is more flexible
 
 **React Native 0.81.5 package structure changes**:
 
